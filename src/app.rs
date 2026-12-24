@@ -1,4 +1,4 @@
-//! Bevy-застосунок: стан, інтерфейс і передавання прев'ю у світ рендера.
+//! The Bevy app: state, UI, and handing the preview over to the render world.
 
 use crate::{EXAMPLES, EXAMPLES_UK};
 use crate::editor::Editor;
@@ -53,15 +53,15 @@ pub fn run() {
     app.sub_app_mut(RenderApp)
         .add_systems(ExtractSchedule, extract_preview)
         .add_systems(Render, render_preview.in_set(RenderSystems::PrepareBindGroups));
-    // Після втрати GPU мітка сеансу лишається, і наступний запуск буде обережним.
+    // If the GPU is lost, the session marker stays, so the next launch will be careful.
     if app.run().is_success() {
         Session::open_default().finish();
     }
 }
 
-// ---------------------------------------------------------------- прев'ю у світі рендера
+// ---------------------------------------------------------------- preview in the render world
 
-/// Усе потрібне, щоб намалювати один кадр прев'ю.
+/// Everything needed to draw one preview frame.
 #[derive(Resource, Clone)]
 struct Preview {
     gpu: Gpu,
@@ -89,7 +89,7 @@ fn render_preview(
         *uniforms = Some((size, preview.gpu.uniforms(size)));
     }
     let Some((_, uniforms)) = uniforms.as_ref() else { return };
-    // egui читає текстуру через sRGB-view, а шейдер пише без перетворень.
+    // egui reads the texture through an sRGB view, while the shader writes values unconverted.
     let view = image.texture.create_view(&wgpu::TextureViewDescriptor {
         format: Some(TARGET_FORMAT),
         ..Default::default()
@@ -100,7 +100,7 @@ fn render_preview(
     gpu.queue.submit([encoder.finish()]);
 }
 
-// ---------------------------------------------------------------- стан застосунку
+// ---------------------------------------------------------------- application state
 
 #[derive(Clone)]
 enum Action {
@@ -123,7 +123,7 @@ struct Studio {
 
     source: String,
     path: Option<PathBuf>,
-    /// Текст, що лежить на диску (або початковий текст прикладу).
+    /// The text on disk (or the original text of an example).
     saved: String,
 
     shader: Option<Arc<Compiled>>,
@@ -133,7 +133,7 @@ struct Studio {
     compiling: bool,
     compile_at: Option<Instant>,
     autosave_at: Option<Instant>,
-    /// Після аварійного завершення шейдер чекає на дозвіл користувача.
+    /// After a crash, the shader waits for the user's permission to run.
     held: bool,
 
     playing: bool,
@@ -166,7 +166,7 @@ struct Notice {
     text: String,
     failed: bool,
     at: Instant,
-    /// Файл, який можна показати в провіднику.
+    /// A file that can be shown in the file manager.
     file: Option<PathBuf>,
 }
 
@@ -256,7 +256,7 @@ fn target_image(size: UVec2) -> Image {
     image
 }
 
-/// Закриття вікна може випередити автозбереження, тому дописуємо чернетку одразу.
+/// The window may close before autosave fires, so write the draft right away.
 fn save_on_close(mut closing: MessageReader<WindowCloseRequested>, studio: Option<Res<Studio>>) {
     if closing.read().count() > 0
         && let Some(studio) = studio
@@ -266,7 +266,7 @@ fn save_on_close(mut closing: MessageReader<WindowCloseRequested>, studio: Optio
 }
 
 fn update(
-    // Діалоги вибору файлів на macOS можна створювати лише в головному потоці.
+    // On macOS, file dialogs can only be created on the main thread.
     _main_thread: NonSendMarker,
     mut contexts: EguiContexts,
     studio: Option<ResMut<Studio>>,
@@ -279,7 +279,7 @@ fn update(
     let (Some(mut studio), Some(mut preview)) = (studio, preview) else { return Ok(()) };
     let studio = &mut *studio;
     let ctx = contexts.ctx_mut()?.clone();
-    // Перші кадри egui ще не знає масштабу екрана, і панелі запам'ятали б хибну ширину.
+    // For the first few frames egui doesn't know the display scale, and panels would remember a wrong width.
     if *warmup < 3 {
         *warmup += 1;
         if *warmup == 1 {
@@ -363,7 +363,7 @@ impl Studio {
     }
 
     fn switch_language(&mut self, lang: Lang) {
-        // У недоторканому прикладі перекладаємо й коментарі.
+        // In an untouched example, translate the comments too.
         let example = (0..EXAMPLES.len()).find(|i| self.path.is_none() && self.source == i18n::example(*i, i18n::current()));
         i18n::set(lang);
         self.session.save_language(lang);
@@ -373,7 +373,7 @@ impl Studio {
             self.editor.document += 1;
             self.touched();
         } else if self.error.is_some() {
-            // Текст помилки складає компілятор, тому просимо його ще раз.
+            // The error text comes from the compiler, so ask it again.
             self.compile_at = Some(Instant::now());
         }
     }
@@ -383,7 +383,7 @@ impl Studio {
         self.index = 0;
     }
 
-    /// Збирає результати фонових потоків.
+    /// Collects results from the background threads.
     fn poll(&mut self) {
         while let Some((id, result)) = self.compiler.poll() {
             if id != self.request {
@@ -398,7 +398,7 @@ impl Studio {
                     self.shader = Some(compiled);
                     self.error = None;
                 }
-                // На екрані лишається остання робоча версія шейдера.
+                // The last working version of the shader stays on screen.
                 Err(error) => self.error = Some(error),
             }
         }
@@ -445,7 +445,7 @@ impl Studio {
         }
     }
 
-    // ------------------------------------------------------------ файли
+    // ------------------------------------------------------------ files
 
     fn pick<F>(&mut self, dialog: F, wrap: fn(PathBuf) -> Picked)
     where

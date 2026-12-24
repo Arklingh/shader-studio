@@ -1,7 +1,7 @@
-//! Вигляд застосунку: палітра, шрифти, іконки та кілька власних віджетів.
+//! The look of the app: palette, fonts, icons and a few custom widgets.
 //!
-//! Інтерфейс навмисно нейтрально-сірий, щоб не спотворювати сприйняття кольорів шейдера.
-//! Єдиний акцент позначає те, що можна регулювати: слайдери та їхні анотації в коді.
+//! The interface is deliberately neutral grey so as not to skew the perception of shader colors.
+//! The single accent marks what can be adjusted: sliders and their annotations in the code.
 
 use bevy_egui::egui::{
     self, Align2, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, Frame, Margin, Painter, Pos2,
@@ -97,7 +97,7 @@ pub fn install(ctx: &egui::Context) {
     });
 }
 
-/// Системні шрифти виглядають рідно; якщо їх немає, лишаються вбудовані в egui.
+/// System fonts look native; if they are missing, egui's built-in ones remain.
 fn fonts() -> FontDefinitions {
     let windows = std::env::var("WINDIR").unwrap_or_else(|_| "C:/Windows".into()) + "/Fonts/";
     let load = |candidates: &[String]| candidates.iter().find_map(|p| std::fs::read(p).ok());
@@ -123,17 +123,17 @@ fn fonts() -> FontDefinitions {
     fonts
 }
 
-/// Картка, з яких складається вікно.
+/// The card that the window is made of.
 pub fn card() -> Frame {
     Frame::new().fill(CARD).corner_radius(CARD_RADIUS)
 }
 
-/// Заокруглення верхніх кутів елемента, що прилягає до верху картки.
+/// Rounding for the top corners of an element that sits at the top of a card.
 pub fn card_top() -> CornerRadius {
     CornerRadius { nw: CARD_RADIUS, ne: CARD_RADIUS, sw: 0, se: 0 }
 }
 
-// ---------------------------------------------------------------- іконки
+// ---------------------------------------------------------------- icons
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Icon {
@@ -152,7 +152,7 @@ pub enum Icon {
     Code,
 }
 
-/// Малює іконку в квадраті 16×16 навколо `center`: без залежності від гліфів шрифту.
+/// Draws an icon in a 16×16 square around `center`, with no dependency on font glyphs.
 fn paint_icon(painter: &Painter, center: Pos2, icon: Icon, color: Color32) {
     let at = |x: f32, y: f32| center + vec2(x - 8.0, y - 8.0);
     let stroke = Stroke::new(1.5, color);
@@ -223,7 +223,7 @@ fn paint_icon(painter: &Painter, center: Pos2, icon: Icon, color: Color32) {
     }
 }
 
-// ---------------------------------------------------------------- віджети
+// ---------------------------------------------------------------- widgets
 
 fn focus_ring(ui: &Ui, response: &Response, radius: u8) {
     if response.has_focus() {
@@ -231,7 +231,7 @@ fn focus_ring(ui: &Ui, response: &Response, radius: u8) {
     }
 }
 
-/// Квадратна кнопка з іконкою. `name` читають допоміжні технології, `hint` видно під час наведення.
+/// Square icon button. `name` is read by assistive technologies and shown in the tooltip with `keys`.
 pub fn icon_button(ui: &mut Ui, icon: Icon, name: &str, keys: &str) -> Response {
     let (rect, response) = ui.allocate_exact_size(vec2(30.0, 28.0), Sense::click());
     response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, ui.is_enabled(), name));
@@ -248,13 +248,13 @@ pub fn icon_button(ui: &mut Ui, icon: Icon, name: &str, keys: &str) -> Response 
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Tone {
-    /// Без фону, для панелі дій.
+    /// No background, for the toolbar.
     Quiet,
-    /// Головна дія.
+    /// The main action.
     Primary,
 }
 
-/// Кнопка з іконкою та текстом.
+/// Button with an icon and text.
 pub fn action_button(ui: &mut Ui, icon: Icon, label: &str, tone: Tone) -> Response {
     let family = if tone == Tone::Primary { semibold_family() } else { FontFamily::Proportional };
     let galley = ui.painter().layout_no_wrap(label.to_string(), FontId::new(13.5, family), Color32::PLACEHOLDER);
@@ -290,7 +290,7 @@ pub fn switch(ui: &mut Ui, on: &mut bool, name: &str) -> Response {
     response
 }
 
-/// Перемикач «один із кількох» на спільній підкладці.
+/// A one-of-several switch on a shared backing.
 pub fn segmented<T: PartialEq + Copy>(ui: &mut Ui, value: &mut T, options: &[(T, &str)]) {
     Frame::new().fill(BACKGROUND).corner_radius(RADIUS + 2).inner_margin(2).show(ui, |ui| {
         ui.horizontal(|ui| {

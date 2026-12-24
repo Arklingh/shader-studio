@@ -1,4 +1,4 @@
-// У release-збірці на Windows не відкриваємо зайве вікно консолі.
+// Don't open an extra console window in Windows release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod app;
@@ -10,7 +10,7 @@ mod session;
 mod shader;
 mod theme;
 
-/// Перший приклад відкривається під час найпершого запуску.
+/// The first example opens on the very first launch.
 pub const EXAMPLES: &[(&str, &str)] = &[
     ("Waves", include_str!("../shaders/waves.wgsl")),
     ("Raymarching", include_str!("../shaders/raymarch.wgsl")),

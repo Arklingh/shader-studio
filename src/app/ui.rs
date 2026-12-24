@@ -1,11 +1,11 @@
-//! Розкладка вікна, діалоги та сповіщення.
+//! Window layout, dialogs and notifications.
 
 use super::*;
 use crate::editor;
 use crate::theme::{self, CARD, ERROR, GAP, Icon, MUTED, TEXT, Tone, action_button, icon_button, muted, strong};
 use bevy_egui::egui::{Align, Align2, Color32, Frame, Key, KeyboardShortcut, Layout, Margin, Modifiers, Order, Panel, RichText, Sense, Stroke, StrokeKind, Ui, vec2};
 
-/// Висота заголовків карток: спільна, щоб вони стояли на одній лінії.
+/// Height of card headers: shared, so that they line up.
 const HEADER: f32 = 44.0;
 
 const NOTICE_TIME: Duration = Duration::from_secs(8);
@@ -61,7 +61,7 @@ impl Studio {
         }
         root.painter().rect_filled(root.max_rect(), 0.0, theme::BACKGROUND);
         let gap = GAP as i8;
-        // Проміжок між картками належить бічним панелям: за нього ж їх і тягнуть.
+        // The gap between cards belongs to the side panels: it is also their drag handle.
         let side = |m: Margin| Frame::new().outer_margin(Margin { bottom: gap, ..m });
 
         if self.maximized {
@@ -120,7 +120,7 @@ impl Studio {
                     self.help_open = !self.help_open;
                 }
                 let mut lang = i18n::current();
-                // Ширина двох сегментів: справа наліво місце треба виділити наперед.
+                // Width of the two segments: a right-to-left layout needs the space reserved up front.
                 ui.allocate_ui_with_layout(vec2(94.0, 30.0), Layout::left_to_right(Align::Center), |ui| {
                     theme::segmented(ui, &mut lang, &[(Lang::Uk, "УК"), (Lang::En, "EN")]);
                 });
@@ -131,7 +131,7 @@ impl Studio {
         });
     }
 
-    // ------------------------------------------------------------ код
+    // ------------------------------------------------------------ code
 
     fn code(&mut self, ui: &mut Ui) {
         ui.spacing_mut().item_spacing.y = 0.0;
@@ -147,7 +147,7 @@ impl Studio {
             };
             right(ui, |ui| {
                 ui.scope(|ui| {
-                    // Справа наліво: спершу підпис, потім крапка.
+                    // Right to left: the label first, then the dot.
                     ui.spacing_mut().item_spacing.x = 6.0;
                     ui.label(muted(state));
                     let (dot, _) = ui.allocate_exact_size(vec2(8.0, 20.0), Sense::hover());
@@ -189,7 +189,7 @@ impl Studio {
         });
     }
 
-    // ------------------------------------------------------------ прев'ю
+    // ------------------------------------------------------------ preview
 
     fn stage(&mut self, ui: &mut Ui, framed: bool) {
         let full = ui.available_rect_before_wrap();
@@ -240,7 +240,7 @@ impl Studio {
             self.mouse[1] = (1.0 - (at.y - rect.top()) / rect.height()).clamp(0.0, 1.0);
         }
         if self.shader.is_some() {
-            // Заокруглюємо лише коли картинка заповнює картку до країв.
+            // Round the corners only when the picture fills the card edge to edge.
             let corners = if self.export_aspect { egui::CornerRadius::ZERO } else { corners };
             egui::Image::from_texture((self.texture, rect.size())).corner_radius(corners).paint_at(ui, rect);
         }
@@ -302,7 +302,7 @@ impl Studio {
         });
     }
 
-    // ------------------------------------------------------------ параметри
+    // ------------------------------------------------------------ parameters
 
     fn controls(&mut self, ui: &mut Ui) {
         ui.spacing_mut().item_spacing.y = 0.0;
@@ -311,7 +311,7 @@ impl Studio {
             ui.label(strong(tr("Параметри", "Parameters")));
             right(ui, |ui| {
                 ui.spacing_mut().item_spacing.x = 0.0;
-                // Рядки параметрів дійсні лише для коду, з якого їх прочитано.
+                // Parameter lines are only valid for the code they were read from.
                 let current = self.error.is_none() && !self.compiling && self.compile_at.is_none();
                 ui.add_enabled_ui(changed && current, |ui| {
                     if icon_button(ui, Icon::Code, tr("Записати значення у код", "Write values to the code"), "").clicked() {
@@ -351,7 +351,7 @@ impl Studio {
         });
     }
 
-    // ------------------------------------------------------------ діалоги
+    // ------------------------------------------------------------ dialogs
 
     fn gallery(&mut self, ctx: &egui::Context) {
         if !self.gallery_open {
@@ -481,7 +481,7 @@ impl Studio {
                 });
             });
         });
-        // Поки відкрито системний діалог, Esc і клацання належать йому.
+        // While a system dialog is open, Esc and clicks belong to it.
         if close || (modal.should_close() && !self.picking) {
             self.export_open = false;
         }
@@ -491,7 +491,7 @@ impl Studio {
     }
 
     fn help_window(&mut self, ctx: &egui::Context) {
-        // Не модальне вікно: довідку зручно тримати поруч із кодом.
+        // Not modal: it's handy to keep the help next to the code.
         if !self.help_open {
             return;
         }
@@ -579,7 +579,7 @@ impl Studio {
         }
     }
 
-    /// Перебіг експорту та короткі повідомлення в правому нижньому куті.
+    /// Export progress and short messages in the bottom right corner.
     fn toasts(&mut self, ctx: &egui::Context) {
         if self.notice.as_ref().is_some_and(|n| !n.failed && n.at.elapsed() > NOTICE_TIME) {
             self.notice = None;
@@ -655,7 +655,7 @@ impl Studio {
     }
 }
 
-// ---------------------------------------------------------------- частини
+// ---------------------------------------------------------------- building blocks
 
 const SAMPLE: &str = "struct Params {
     speed: f32,   // @range(0, 4) @step(0.1) @default(1)
@@ -674,7 +674,7 @@ const THUMBNAILS: [&[u8]; EXAMPLES.len()] = [
     include_bytes!("../../docs/example-5.png"),
 ];
 
-/// Розмір кадру з парними сторонами, коротша з яких дорівнює `short`.
+/// Frame size with even sides, the shorter of which equals `short`.
 fn size_for((w, h): (u32, u32), short: u32) -> (u32, u32) {
     let scale = |side: u32| (side * short).div_ceil(w.min(h)).next_multiple_of(2);
     (scale(w), scale(h))
@@ -687,7 +687,7 @@ fn dialog(ctx: &egui::Context, id: &'static str, add: impl FnOnce(&mut Ui)) -> e
         .show(ctx, add)
 }
 
-/// Заголовок діалогу; повертає `true`, якщо натиснули «Закрити».
+/// Dialog title; returns `true` if Close was clicked.
 fn dialog_title(ui: &mut Ui, title: &str) -> bool {
     let mut close = false;
     ui.horizontal(|ui| {
@@ -710,11 +710,11 @@ fn toast(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
 }
 
 fn thumbnail(ctx: &egui::Context, index: usize, png: &[u8]) -> egui::TextureHandle {
-    let mut reader = png::Decoder::new(std::io::Cursor::new(png)).read_info().expect("вбудований PNG");
-    let mut data = vec![0; reader.output_buffer_size().expect("вбудований PNG")];
-    reader.next_frame(&mut data).expect("вбудований PNG");
+    let mut reader = png::Decoder::new(std::io::Cursor::new(png)).read_info().expect("embedded PNG");
+    let mut data = vec![0; reader.output_buffer_size().expect("embedded PNG")];
+    reader.next_frame(&mut data).expect("embedded PNG");
     let (w, h) = (reader.info().width as usize, reader.info().height as usize);
-    // Зменшуємо вдвічі усередненням: egui не будує mip-рівнів, і без цього картинка мерехтіла б.
+    // Halve the size by averaging: egui builds no mip levels, and the picture would shimmer without this.
     let mut small = Vec::with_capacity(w * h);
     for y in 0..h / 2 {
         for x in 0..w / 2 {
@@ -745,7 +745,7 @@ fn reveal(path: &Path) {
     use std::process::Command;
     let folder = if path.is_dir() { path } else { path.parent().unwrap_or(path) };
     let _ = if cfg!(windows) && path.is_file() {
-        // explorer чекає саме на такий формат: /select,"шлях"
+        // explorer expects exactly this format: /select,"path"
         let mut command = Command::new("explorer");
         #[cfg(windows)]
         std::os::windows::process::CommandExt::raw_arg(&mut command, format!("/select,\"{}\"", path.display()));
@@ -761,7 +761,7 @@ fn reveal(path: &Path) {
 
 fn param_row(ui: &mut Ui, param: &mut Param) {
     let changed = param.value != param.default;
-    // Одиночне число, колір і перемикач уміщаються в рядок із назвою.
+    // A single number, a color and a toggle fit on the same line as the name.
     ui.horizontal(|ui| {
         ui.set_height(28.0);
         right(ui, |ui| {

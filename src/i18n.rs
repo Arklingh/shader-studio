@@ -1,4 +1,4 @@
-//! Мова інтерфейсу: обидва варіанти кожного рядка стоять поруч у коді.
+//! Interface language: both versions of every string sit side by side in the code.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -37,7 +37,7 @@ impl Lang {
         [Lang::Uk, Lang::En].into_iter().find(|l| l.code() == code.trim())
     }
 
-    /// Українська, якщо нею працює система, інакше англійська.
+    /// Ukrainian if the system uses it, English otherwise.
     pub fn system() -> Self {
         if system_is_ukrainian() { Lang::Uk } else { Lang::En }
     }
@@ -49,7 +49,7 @@ fn system_is_ukrainian() -> bool {
     unsafe extern "system" {
         safe fn GetUserDefaultUILanguage() -> u16;
     }
-    // Молодші 10 бітів LANGID: основна мова, 0x22 = LANG_UKRAINIAN.
+    // The low 10 bits of a LANGID are the primary language, 0x22 = LANG_UKRAINIAN.
     GetUserDefaultUILanguage() & 0x3ff == 0x22
 }
 
@@ -59,7 +59,7 @@ fn system_is_ukrainian() -> bool {
     set("LC_ALL").or_else(|| set("LC_MESSAGES")).or_else(|| set("LANG")).is_some_and(|v| v.starts_with("uk"))
 }
 
-/// Коментарі прикладів: у файлах шейдерів вони англійською.
+/// Comments of the examples: the shader files have them in English.
 const COMMENTS: &[(&str, &str)] = &[
     (
         "// Waves: move the sliders on the right or edit the code, and the result updates itself.",

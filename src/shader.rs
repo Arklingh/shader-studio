@@ -1,10 +1,10 @@
-//! Аналіз WGSL: перевірка через naga, рефлексія uniform-структури та анотації слайдерів.
+//! WGSL analysis: naga validation, uniform struct reflection and slider annotations.
 
 use crate::i18n::tr;
 use naga::{AddressSpace, ScalarKind, ShaderStage, TypeInner};
 
-/// Додається ПІСЛЯ коду користувача, щоб номери рядків у помилках збігалися з редактором
-/// (порядок оголошень у WGSL не важливий).
+/// Appended AFTER the user's code, so that line numbers in errors match the editor
+/// (declaration order doesn't matter in WGSL).
 const PRELUDE: &str = r#"
 struct Frame {
     resolution: vec2<f32>,
@@ -29,7 +29,7 @@ pub const VERTEX_ENTRY: &str = "studio_vertex";
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Diagnostic {
-    /// Номер рядка від 1; `None`, якщо помилка не прив'язана до коду користувача.
+    /// 1-based line number; `None` if the error isn't tied to the user's code.
     pub line: Option<usize>,
     pub column: usize,
     pub message: String,
@@ -59,24 +59,24 @@ pub enum Widget {
 pub struct Param {
     pub name: String,
     pub scalar: Scalar,
-    /// Кількість компонентів, 1..=4.
+    /// Number of components, 1..=4.
     pub size: usize,
     pub offset: usize,
     pub widget: Widget,
     pub default: [f64; 4],
     pub value: [f64; 4],
-    /// Рядок (від 0), куди можна записати `@default(...)`.
+    /// Line (0-based) where `@default(...)` can be written.
     line: Option<usize>,
 }
 
-/// Перевірений шейдер, готовий до створення конвеєра.
+/// A validated shader, ready for pipeline creation.
 #[derive(Clone, Debug)]
 pub struct Analyzed {
     pub wgsl: String,
     pub fragment_entry: String,
     pub params: Vec<Param>,
     pub params_size: usize,
-    /// Поля, для яких немає віджета (матриці, масиви, вкладені структури).
+    /// Fields that have no widget (matrices, arrays, nested structs).
     pub unsupported: Vec<String>,
 }
 
@@ -98,7 +98,7 @@ pub fn analyze(source: &str) -> Result<Analyzed, Diagnostic> {
             message.push_str("\n");
             message.push_str(note);
         }
-        // Конфлікт імен може вказувати на прелюдію: беремо першу мітку в коді користувача.
+        // A name clash may point at the prelude: take the first label inside the user's code.
         let loc = e
             .labels()
             .map(|(span, _)| span.location(&wgsl))
@@ -117,7 +117,7 @@ pub fn analyze(source: &str) -> Result<Analyzed, Diagnostic> {
                 message.push_str(&format!("\n{c}"));
                 cause = c.source();
             }
-            // Найвужчий фрагмент зазвичай вказує на справжнє місце помилки.
+            // The narrowest span usually points at the actual error.
             let loc = e
                 .spans()
                 .filter(|(span, _)| span.is_defined())
@@ -196,7 +196,7 @@ pub fn analyze(source: &str) -> Result<Analyzed, Diagnostic> {
 struct Field {
     name: String,
     line: usize,
-    /// Чи єдине це поле в рядку (тоді в нього можна безпечно дописати анотацію).
+    /// Whether this is the only field on its line (then an annotation can be appended safely).
     alone: bool,
     directives: Vec<(String, Vec<f64>)>,
 }
@@ -205,7 +205,7 @@ fn is_ident(c: char) -> bool {
     c.is_alphanumeric() || c == '_'
 }
 
-/// Знаходить поля структури `name` у тексті разом з анотаціями з коментарів `// @range(..)`.
+/// Finds the fields of struct `name` in the text, with annotations from `// @range(..)` comments.
 fn scan_fields(source: &str, name: &str) -> Vec<Field> {
     let mut fields = Vec::new();
     let mut inside = false;
@@ -305,8 +305,8 @@ fn build_param(name: String, scalar: Scalar, size: usize, offset: usize, field: 
     }
 }
 
-/// Переносить виставлені користувачем значення у щойно скомпільований набір параметрів.
-/// Якщо в коді змінили `@default`, перемагає код.
+/// Carries the values set by the user over to a freshly compiled parameter set.
+/// If `@default` was changed in the code, the code wins.
 pub fn carry_values(old: &[Param], new: &mut [Param]) {
     for param in new {
         let previous = old
@@ -318,7 +318,7 @@ pub fn carry_values(old: &[Param], new: &mut [Param]) {
     }
 }
 
-/// Пакує значення у байти uniform-буфера згідно з розкладкою WGSL.
+/// Packs values into uniform buffer bytes according to the WGSL layout.
 pub fn pack(params: &[Param], size: usize) -> Vec<u8> {
     let mut bytes = vec![0; size.max(16).next_multiple_of(16)];
     for p in params {
@@ -335,7 +335,7 @@ pub fn pack(params: &[Param], size: usize) -> Vec<u8> {
     bytes
 }
 
-/// Записує поточні значення слайдерів у код як `@default(...)`.
+/// Writes the current slider values to the code as `@default(...)`.
 pub fn write_defaults(source: &str, params: &[Param]) -> String {
     let mut lines: Vec<String> = source.split('\n').map(str::to_string).collect();
     for p in params {
@@ -396,7 +396,7 @@ mod tests {
         assert_eq!(names, ["speed", "tint", "count", "on", "plain"]);
         assert_eq!(a.params[0].widget, Widget::Slider { min: 0.0, max: 4.0, step: 0.0 });
         assert_eq!(a.params[1].widget, Widget::Color);
-        assert_eq!(a.params[1].offset, 16); // vec3 вирівнюється на 16
+        assert_eq!(a.params[1].offset, 16); // vec3 is aligned to 16
         assert_eq!(a.params[3].widget, Widget::Toggle);
     }
 

@@ -1,4 +1,4 @@
-//! Редактор коду: підсвітка WGSL, номери рядків, позначки помилок, автовідступ.
+//! Code editor: WGSL highlighting, line numbers, error markers, auto-indent.
 
 use crate::shader::Diagnostic;
 use crate::theme::{ACCENT, ERROR, TEXT};
@@ -23,7 +23,7 @@ fn is_type(word: &str) -> bool {
         || ["vec2", "vec3", "vec4", "mat2x", "mat3x", "mat4x", "texture_"].iter().any(|p| word.starts_with(p))
 }
 
-/// Розбиває код на фрагменти з кольорами. Разом фрагменти дають точно вхідний текст.
+/// Splits code into colored fragments. Joined together, they give exactly the input text.
 fn tokens(source: &str) -> Vec<(&str, Color32)> {
     let mut out = Vec::new();
     let mut rest = source;
@@ -32,7 +32,7 @@ fn tokens(source: &str) -> Vec<(&str, Color32)> {
         let word = |c: char| c.is_alphanumeric() || c == '_';
         let (len, color) = if rest.starts_with("//") {
             let comment = &rest[..rest.find('\n').unwrap_or(rest.len())];
-            // Анотації слайдерів у коментарях виділяємо окремо.
+            // Slider annotations inside comments get their own color.
             let mut tail = comment;
             while let Some(at) = tail.find('@') {
                 let name = tail[at + 1..].find(|c| !word(c)).map_or(tail.len(), |n| at + 1 + n);
@@ -44,7 +44,7 @@ fn tokens(source: &str) -> Vec<(&str, Color32)> {
             rest = &rest[comment.len()..];
             continue;
         } else if rest.starts_with("/*") {
-            // Блокові коментарі у WGSL бувають вкладеними.
+            // Block comments can be nested in WGSL.
             let (mut depth, mut at) = (0, 0);
             loop {
                 if rest[at..].starts_with("/*") {
@@ -91,11 +91,11 @@ pub fn highlight(source: &str, font: FontId) -> LayoutJob {
     job
 }
 
-/// Відступ для нового рядка: як у попереднього, плюс рівень після `{`.
+/// Indentation for a new line: same as the previous one, plus a level after `{`.
 fn indent_after(source: &str, cursor: usize) -> String {
     let before: String = source.chars().take(cursor).collect();
     let previous = before.trim_end_matches(['\n', '\r']).rsplit('\n').next().unwrap_or("");
-    // Якщо Enter натиснули в порожньому рядку, `previous` може бути вище, це теж годиться.
+    // If Enter was pressed on an empty line, `previous` may be further up, which is fine too.
     let mut indent: String = previous.chars().take_while(|c| c.is_whitespace()).collect();
     let code = previous.split("//").next().unwrap_or("").trim_end();
     if code.ends_with('{') || code.ends_with('(') {
@@ -106,15 +106,15 @@ fn indent_after(source: &str, cursor: usize) -> String {
 
 #[derive(Default)]
 pub struct Editor {
-    /// Змінюється з кожним відкритим документом, щоб скасування не повертало чужий текст.
+    /// Changes with every opened document, so that undo doesn't bring back another file's text.
     pub document: u64,
-    /// Рядок (від 1), до якого треба прокрутити.
+    /// Line (1-based) to scroll to.
     pub jump_to: Option<usize>,
     cache: Option<(String, Arc<egui::Galley>, f32)>,
 }
 
 impl Editor {
-    /// Повертає `true`, якщо текст змінився.
+    /// Returns `true` if the text has changed.
     pub fn show(&mut self, ui: &mut egui::Ui, source: &mut String, error: Option<&Diagnostic>) -> bool {
         let font = FontId::monospace(13.0);
         let lines = source.split('\n').count();
@@ -188,7 +188,7 @@ impl Editor {
                 let band = egui::Rect::from_x_y_ranges(ui.clip_rect().x_range(), rect.y_range());
                 ui.painter().rect_filled(band, 0.0, ERROR.gamma_multiply(0.13));
             }
-            // Рядок із курсором виділено ледь помітною смугою.
+            // The line with the cursor gets a barely visible highlight.
             let focused = ui.memory(|m| m.has_focus(id));
             let current = output.state.cursor.char_range().filter(|_| focused).map(|r| {
                 let index: usize = r.primary.index.into();
@@ -201,7 +201,7 @@ impl Editor {
             (output.galley, output.galley_pos, current)
         });
 
-        // Номери рядків лишаються на місці під час горизонтальної прокрутки.
+        // Line numbers stay in place during horizontal scrolling.
         let (galley, origin, current) = scroll.inner;
         let painter = ui.painter().with_clip_rect(gutter.intersect(ui.clip_rect()));
         for (i, row) in galley.rows.iter().enumerate() {

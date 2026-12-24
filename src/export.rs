@@ -1,5 +1,5 @@
-//! Офлайн-експорт: кадри рахуються за фіксованим кроком часу у фоновому потоці,
-//! тож відео плавне навіть тоді, коли прев'ю не встигає.
+//! Offline export: frames are rendered at a fixed time step on a background thread,
+//! so the video is smooth even when the preview can't keep up.
 
 use crate::i18n::tr;
 use crate::gpu::{Compiled, FrameUniform, Gpu, TARGET_FORMAT, Uniforms};
@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
-/// Обмеження OpenH264.
+/// OpenH264 limits.
 pub const MAX_LONG_SIDE: u32 = 3840;
 pub const MAX_SHORT_SIDE: u32 = 2160;
 
@@ -83,7 +83,7 @@ pub struct Job {
     pub params: Vec<u8>,
     pub mouse: [f32; 4],
     pub settings: Settings,
-    /// Файл для MP4 або тека для PNG.
+    /// A file for MP4 or a folder for PNG.
     pub path: PathBuf,
 }
 
@@ -130,7 +130,7 @@ pub fn start(job: Job) -> Arc<Progress> {
 fn run(job: &Job, progress: &Progress) -> Res<()> {
     match job.settings.format {
         Format::Mp4 => {
-            // Пишемо поруч у тимчасовий файл: збій чи скасування не зіпсують наявне відео.
+            // Write to a temporary file alongside: a failure or cancellation won't damage an existing video.
             let mut partial = job.path.clone().into_os_string();
             partial.push(".part");
             let partial = PathBuf::from(partial);
@@ -163,7 +163,7 @@ fn write_mp4(job: &Job, progress: &Progress, path: &Path) -> Res<()> {
     video.finish()
 }
 
-/// Рендерить усі кадри та віддає щільно запаковані RGBA-пікселі.
+/// Renders all frames and yields tightly packed RGBA pixels.
 fn render_frames(job: &Job, progress: &Progress, mut sink: impl FnMut(u32, &[u8]) -> Res<()>) -> Res<()> {
     let s = &job.settings;
     let device = &job.gpu.device;
@@ -271,12 +271,12 @@ fn write_png(path: &Path, width: u32, height: u32, rgba: &[u8]) -> Res<()> {
     writer.finish().map_err(text)
 }
 
-/// RGBA → I420, BT.709, обмежений діапазон (як оголошено у VUI потоку). Рядки діляться між потоками.
+/// RGBA → I420, BT.709, limited range (as declared in the stream's VUI). Rows are split between threads.
 fn rgba_to_i420(rgba: &[u8], width: usize, height: usize, out: &mut [u8]) {
     let (y_plane, chroma) = out.split_at_mut(width * height);
     let (u_plane, v_plane) = chroma.split_at_mut(width * height / 4);
     let threads = std::thread::available_parallelism().map_or(4, |n| n.get().min(8));
-    let pairs = (height / 2).div_ceil(threads); // пар рядків на потік
+    let pairs = (height / 2).div_ceil(threads); // row pairs per thread
     let half = width / 2;
     std::thread::scope(|scope| {
         let bands = rgba
@@ -295,7 +295,7 @@ fn rgba_to_i420(rgba: &[u8], width: usize, height: usize, out: &mut [u8]) {
                         let below = at + width * 4;
                         src[at + c] as i32 + src[at + 4 + c] as i32 + src[below + c] as i32 + src[below + 4 + c] as i32
                     };
-                    let (r, g, b) = (sum(0), sum(1), sum(2)); // сума чотирьох, тому зсув на 18
+                    let (r, g, b) = (sum(0), sum(1), sum(2)); // sum of four pixels, hence the shift by 18
                     let bias = (128 << 18) + (1 << 17);
                     *u = ((-6596 * r - 22189 * g + 28785 * b + bias) >> 18) as u8;
                     *v = ((28785 * r - 26146 * g - 2639 * b + bias) >> 18) as u8;
@@ -305,7 +305,7 @@ fn rgba_to_i420(rgba: &[u8], width: usize, height: usize, out: &mut [u8]) {
     });
 }
 
-/// Тактів на кадр: частота треку = fps × TICKS, тож час кадрів точний.
+/// Ticks per frame: the track timescale is fps × TICKS, so frame times are exact.
 const TICKS: u32 = 512;
 
 struct Mp4Video {
@@ -350,7 +350,7 @@ impl Mp4Video {
             .encode_at(&YUVSlices::new((y, u, v), (w, h), (w, w / 2, w / 2)), openh264::Timestamp::from_millis(millis))
             .map_err(text)?;
 
-        // Annex B → AVCC: SPS/PPS ідуть у заголовок файлу, решта NAL отримує префікс довжини.
+        // Annex B → AVCC: SPS/PPS go to the file header, other NAL units get a length prefix.
         let (mut sps, mut pps, mut sample) = (Vec::new(), Vec::new(), Vec::new());
         for layer in (0..stream.num_layers()).filter_map(|i| stream.layer(i)) {
             for nal in (0..layer.nal_count()).filter_map(|i| layer.nal_unit(i)) {
@@ -445,7 +445,7 @@ mod tests {
         }
     }
 
-    // Колір залежить від часу й uniform-а: червоне росте, решта стала.
+    // The color depends on time and a uniform: red grows, the rest is constant.
     const RAMP: &str = "struct P { blue: f32, // @default(0.25)
 }
 @group(0) @binding(1) var<uniform> p: P;
@@ -482,14 +482,14 @@ mod tests {
                 rest = &rest[4 + len..];
             }
             use openh264::formats::YUVSource;
-            let image = decoder.decode(&nals).unwrap().expect("кадр має декодуватися");
+            let image = decoder.decode(&nals).unwrap().expect("the frame must decode");
             let (sy, su, sv) = image.strides();
             let y = (image.y()[90 * sy + 160] as f32 - 16.0) / 219.0;
             let u = (image.u()[45 * su + 80] as f32 - 128.0) / 224.0;
             let v = (image.v()[45 * sv + 80] as f32 - 128.0) / 224.0;
             let rgb = [y + 1.5748 * v, y - 0.1873 * u - 0.4681 * v, y + 1.8556 * u];
             for (got, want) in rgb.iter().zip([i as f32 / 30.0, 0.5, 0.25]) {
-                assert!((got - want).abs() < 0.03, "кадр {i}: {rgb:?}");
+                assert!((got - want).abs() < 0.03, "frame {i}: {rgb:?}");
             }
         }
         fs::remove_file(path).unwrap();
@@ -527,7 +527,7 @@ mod tests {
         fs::remove_file(path).unwrap();
     }
 
-    /// `cargo test --release -- --ignored gallery` — знімки прикладів у docs/.
+    /// `cargo test --release -- --ignored gallery` renders the example images in docs/.
     #[test]
     #[ignore]
     fn gallery() {
@@ -545,7 +545,7 @@ mod tests {
         }
     }
 
-    /// `cargo test --release -- --ignored --nocapture speed` — швидкість 1080p.
+    /// `cargo test --release -- --ignored --nocapture speed` measures 1080p speed.
     #[test]
     #[ignore]
     fn speed_1080p() {
@@ -555,6 +555,6 @@ mod tests {
         let path = job.path.clone();
         let started = std::time::Instant::now();
         wait(&start(job)).unwrap();
-        println!("180 кадрів за {:?}, {} байтів: {}", started.elapsed(), fs::metadata(&path).unwrap().len(), path.display());
+        println!("180 frames in {:?}, {} bytes: {}", started.elapsed(), fs::metadata(&path).unwrap().len(), path.display());
     }
 }

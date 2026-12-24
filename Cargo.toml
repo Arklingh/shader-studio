@@ -17,6 +17,6 @@ rfd = "0.18"
 pollster = "1"
 dirs = "6"
 
-# Залежності оптимізуємо навіть у dev-збірці: інакше кодування відео надто повільне.
+# Optimize dependencies even in dev builds: video encoding is too slow otherwise.
 [profile.dev.package."*"]
 opt-level = 3

@@ -1,9 +1,9 @@
-//! Рендер шейдера напряму через wgpu. Один і той самий код малює прев'ю та кадри відео.
+//! Shader rendering directly through wgpu. The same code draws the preview and the video frames.
 
 use crate::shader::{Analyzed, Diagnostic, VERTEX_ENTRY};
 use std::sync::Arc;
 
-/// Шейдер повертає готові до показу (sRGB) значення, як у Shadertoy, тож формат без перетворень.
+/// The shader returns display-ready (sRGB) values, as in Shadertoy, so the format does no conversion.
 pub const TARGET_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
 #[repr(C)]
@@ -17,7 +17,7 @@ pub struct FrameUniform {
     pub _pad: [u32; 3],
 }
 
-/// Спільний для всіх потоків доступ до GPU (усередині лише лічильники посилань).
+/// GPU access shared by all threads (just reference counters inside).
 #[derive(Clone)]
 pub struct Gpu {
     pub device: wgpu::Device,
@@ -31,7 +31,7 @@ pub struct Compiled {
     pipeline: wgpu::RenderPipeline,
 }
 
-/// Uniform-буфери одного споживача: прев'ю та експорт не ділять їх між собою.
+/// Uniform buffers of a single consumer: the preview and the export don't share them.
 pub struct Uniforms {
     frame: wgpu::Buffer,
     params: wgpu::Buffer,
@@ -89,7 +89,7 @@ impl Gpu {
                 targets: &[Some(wgpu::ColorTargetState {
                     format: TARGET_FORMAT,
                     blend: None,
-                    // Альфа лишається 1, щоб прев'ю не просвічувалося.
+                    // Alpha stays 1 so that the preview isn't see-through.
                     write_mask: wgpu::ColorWrites::COLOR,
                 })],
             }),
@@ -162,8 +162,8 @@ impl Gpu {
 
 pub type CompileResult = (u64, Result<Arc<Compiled>, Diagnostic>);
 
-/// Компілятор у власному потоці: важкий шейдер не пригальмовує набір тексту.
-/// Якщо запити накопичилися, виконується лише найновіший.
+/// A compiler on its own thread: a heavy shader doesn't slow down typing.
+/// If requests pile up, only the newest one is processed.
 pub struct Compiler {
     requests: std::sync::mpsc::Sender<(u64, String)>,
     results: std::sync::Mutex<std::sync::mpsc::Receiver<CompileResult>>,
@@ -202,7 +202,7 @@ pub mod tests {
 
     pub fn test_gpu() -> Gpu {
         let instance = wgpu::Instance::default();
-        let adapter = pollster::block_on(instance.request_adapter(&Default::default())).expect("потрібен GPU");
+        let adapter = pollster::block_on(instance.request_adapter(&Default::default())).expect("a GPU is required");
         let (device, queue) = pollster::block_on(adapter.request_device(&Default::default())).unwrap();
         Gpu::new(device, queue)
     }
@@ -219,7 +219,7 @@ pub mod tests {
 
     #[test]
     fn pipeline_errors_are_reported_not_fatal() {
-        // Валідний WGSL, але вхід @location(5) вершинний етап не надає.
+        // Valid WGSL, but the vertex stage doesn't provide the @location(5) input.
         let source = "@fragment fn main(@location(5) a: vec2f) -> @location(0) vec4f { return a.xyxy; }";
         assert!(test_gpu().compile(source).is_err());
     }

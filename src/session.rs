@@ -1,4 +1,4 @@
-//! Автозбереження чернетки та захист від шейдера, який «поклав» відеодрайвер.
+//! Draft autosave and protection from a shader that took down the GPU driver.
 
 use crate::i18n::Lang;
 use std::fs;
@@ -12,7 +12,7 @@ pub struct Session {
 pub struct Restored {
     pub source: String,
     pub path: Option<PathBuf>,
-    /// Минулий сеанс не завершився штатно: шейдер не можна запускати автоматично.
+    /// The last session didn't end normally: the shader must not run automatically.
     pub crashed: bool,
 }
 
@@ -53,7 +53,7 @@ impl Session {
     }
 }
 
-/// Запис через тимчасовий файл: збій посеред запису не знищить попередній вміст.
+/// Writes through a temporary file: a failure midway won't destroy the previous contents.
 pub fn write_atomic(path: &Path, text: &str) -> std::io::Result<()> {
     let mut temporary = path.as_os_str().to_owned();
     temporary.push(".tmp");
@@ -74,7 +74,7 @@ mod tests {
         session.save_language(Lang::Uk);
         assert_eq!(session.language(), Some(Lang::Uk));
         session.save("код", Some(Path::new("a.wgsl")));
-        let restored = session.start().unwrap(); // finish() не викликали
+        let restored = session.start().unwrap(); // finish() was not called
         assert!(restored.crashed && restored.source == "код" && restored.path == Some("a.wgsl".into()));
         session.finish();
         assert!(!session.start().unwrap().crashed);
