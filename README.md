@@ -1,37 +1,53 @@
 # Shader Studio
 
-Редактор WGSL-шейдерів у реальному часі: пишете код, одразу бачите результат, крутите uniform-змінні слайдерами й експортуєте відео. Rust, Bevy 0.20, wgpu 30.
+English | [Українська](README.uk.md)
 
-![Вікно Shader Studio](docs/window.jpg)
+A real-time WGSL shader editor: write code, see the result as you type, tweak uniforms with sliders, and export to video. Built with Rust, Bevy 0.20 and wgpu 30.
 
-## Запуск
+![The Shader Studio window: code editor, live preview and parameter sliders](docs/window.jpg)
+
+## Features
+
+- **Live preview.** Shaders compile on a background thread shortly after you stop typing. Errors are highlighted on the offending line while the last working version stays on screen.
+- **Sliders from code.** Uniform struct fields become sliders, color pickers and toggles automatically.
+- **Video export.** H.264 MP4 up to 3840×2160, or a lossless PNG sequence. ffmpeg is not required.
+- **Crash protection.** Drafts are saved automatically. If a shader takes down the GPU driver, it won't run again on the next launch until you allow it.
+- **Bundled examples:**
+
+| Waves | Raymarching | Julia set | Clouds |
+|---|---|---|---|
+| ![Waves](docs/example-1.png) | ![Raymarching](docs/example-2.png) | ![Julia set](docs/example-3.png) | ![Clouds](docs/example-4.png) |
+
+The interface is currently in Ukrainian.
+
+## Getting started
 
 ```
 cargo run --release
 ```
 
-Потрібен свіжий стабільний Rust (перевірено на 1.100) та компілятор C++ для OpenH264 (на Windows: Visual Studio Build Tools). ffmpeg не потрібен.
+You need a recent stable Rust (tested with 1.100) and a C++ compiler for OpenH264 (on Windows: Visual Studio Build Tools). So far the app has only been tested on Windows 11.
 
-- **Швидший експорт.** Якщо під час збірки в `PATH` є [NASM](https://nasm.us), OpenH264 збирається з SIMD. На тестовій машині 1080p кодувалося приблизно зі швидкістю 80 к/с замість 25. Якщо NASM додали пізніше: `cargo clean --release -p openh264-sys2` і зберіть знову.
-- **Помилка `LNK1104` на Windows.** Шлях до проєкту задовгий. Перенесіть проєкт ближче до кореня диска або задайте короткий `CARGO_TARGET_DIR`.
+- **Faster export.** If [NASM](https://nasm.us) is in `PATH` at build time, OpenH264 is built with SIMD. On the test machine, 1080p encoding went from about 25 to 80 frames per second. If you install NASM later, run `cargo clean --release -p openh264-sys2` and rebuild.
+- **`LNK1104` on Windows.** The project path is too long. Move the project closer to the drive root or set a short `CARGO_TARGET_DIR`.
 
-## Як писати шейдер
+## Writing a shader
 
-Потрібна одна функція `@fragment`. Решта вже оголошена:
+All you need is one `@fragment` function. The rest is already declared:
 
-| Змінна | Значення |
+| Variable | Meaning |
 |---|---|
-| `@location(0) uv: vec2f` | 0..1, початок знизу ліворуч |
-| `frame.time`, `frame.delta` | секунди |
-| `frame.index` | номер кадру (`u32`) |
-| `frame.resolution` | розмір у пікселях |
-| `frame.mouse` | `xy`: позиція 0..1, `z`: 1, коли кнопку натиснуто |
+| `@location(0) uv: vec2f` | 0..1, origin at the bottom left |
+| `frame.time`, `frame.delta` | seconds |
+| `frame.index` | frame number (`u32`) |
+| `frame.resolution` | size in pixels |
+| `frame.mouse` | `xy`: position 0..1, `z`: 1 while the button is pressed |
 
-Імена `frame`, `Frame`, `StudioVertexOutput` і `studio_vertex` зайняті. Колір виводиться як є (sRGB), так само як у Shadertoy.
+The names `frame`, `Frame`, `StudioVertexOutput` and `studio_vertex` are reserved. Output colors are displayed as is (sRGB), just like in Shadertoy.
 
-### Слайдери
+### Sliders
 
-Поля структури з `@binding(1)` стають елементами керування. Їхній вигляд задають коментарі:
+Fields of the struct at `@binding(1)` become controls. Comments define how they look:
 
 ```wgsl
 struct Params {
@@ -44,35 +60,38 @@ struct Params {
 @group(0) @binding(1) var<uniform> params: Params;
 ```
 
-Підтримуються `f32`, `i32`, `u32` та вектори з них. Значення слайдерів переживають перекомпіляцію; кнопка `<>` у панелі параметрів записує їх назад як `@default(...)`.
+`f32`, `i32`, `u32` and vectors of them are supported. Slider values survive recompilation, and the `<>` button in the parameters panel writes them back to the code as `@default(...)`.
 
-## Експорт
+## How it works
 
-- **MP4**: H.264, до 3840×2160, колір BT.709.
-- **Кадри PNG**: без втрат, для монтажу.
+- **Rendering.** The preview state is extracted into Bevy's render world, where a custom wgpu pass draws the shader into a texture shown by `bevy_egui`. Export uses the same drawing code.
+- **Reflection.** naga validates the shader and provides the uniform layout, so values are packed at the correct WGSL offsets. Built-in declarations are appended after the user's code to keep error line numbers accurate.
+- **Export.** Frames are rendered at a fixed time step on a separate thread, so the video is smooth even when the preview isn't. Pixels are converted to BT.709 YUV, encoded with OpenH264 and written to MP4.
 
-Кадри рахуються з фіксованим кроком часу, тому відео плавне, навіть якщо прев'ю гальмує.
-
-## Клавіші
-
-`Ctrl+O` відкрити, `Ctrl+S` зберегти, `Ctrl+Shift+S` зберегти як, `Ctrl+E` експорт, `F1` довідка, `F5` спочатку, `F6` пауза, `F11` лише прев'ю.
-
-## Обмеження
-
-- Один прохід: без текстур, буферів попереднього кадру та звуку.
-- Нескінченний цикл у шейдері може скинути відеодрайвер і закрити програму. Чернетка зберігається автоматично, а після збою шейдер не запуститься без вашого дозволу.
-
-## Будова
-
-| Файл | Відповідає за |
+| File | Responsibility |
 |---|---|
-| `src/shader.rs` | перевірка через naga, рефлексія uniform-ів, анотації |
-| `src/gpu.rs` | конвеєр wgpu, компіляція у фоновому потоці |
-| `src/export.rs` | офлайн-рендер, H.264/MP4, PNG |
-| `src/app.rs` | Bevy, стан застосунку, файли |
-| `src/app/ui.rs` | розкладка вікна, діалоги, сповіщення |
-| `src/theme.rs` | палітра, шрифти, іконки, віджети |
-| `src/editor.rs` | підсвітка, номери рядків, позначки помилок |
-| `src/session.rs` | автозбереження |
+| `src/shader.rs` | naga validation, uniform reflection, annotations |
+| `src/gpu.rs` | wgpu pipeline, background compilation |
+| `src/export.rs` | offline rendering, H.264/MP4, PNG |
+| `src/app.rs` | Bevy, application state, files |
+| `src/app/ui.rs` | window layout, dialogs, notifications |
+| `src/theme.rs` | palette, fonts, icons, widgets |
+| `src/editor.rs` | syntax highlighting, line numbers, error markers |
+| `src/session.rs` | autosave and crash detection |
 
-Тести: `cargo test --release` (потрібен GPU).
+Run the tests with `cargo test --release` (a GPU is required).
+
+## Keyboard shortcuts
+
+| Keys | Action |
+|---|---|
+| `Ctrl+O` / `Ctrl+S` / `Ctrl+Shift+S` | open / save / save as |
+| `Ctrl+E` | export |
+| `F1` | help |
+| `F5` / `F6` | restart / pause |
+| `F11` | preview only |
+
+## Limitations
+
+- Single pass only: no textures, previous-frame buffers or audio.
+- An infinite loop in a shader can reset the GPU driver and close the app.
