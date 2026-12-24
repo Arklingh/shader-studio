@@ -1,0 +1,71 @@
+//! Автозбереження чернетки та захист від шейдера, який «поклав» відеодрайвер.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+pub struct Session {
+    dir: PathBuf,
+}
+
+#[derive(Debug, PartialEq)]
+pub struct Restored {
+    pub source: String,
+    pub path: Option<PathBuf>,
+    /// Минулий сеанс не завершився штатно: шейдер не можна запускати автоматично.
+    pub crashed: bool,
+}
+
+impl Session {
+    pub fn open_default() -> Self {
+        Self::open(dirs::data_local_dir().unwrap_or_else(std::env::temp_dir).join("shader-studio"))
+    }
+
+    fn open(dir: PathBuf) -> Self {
+        let _ = fs::create_dir_all(&dir);
+        Self { dir }
+    }
+
+    pub fn start(&self) -> Option<Restored> {
+        let marker = self.dir.join("running");
+        let crashed = marker.exists();
+        let _ = fs::write(&marker, "");
+        let source = fs::read_to_string(self.dir.join("draft.wgsl")).ok()?;
+        let path = fs::read_to_string(self.dir.join("draft.path")).unwrap_or_default();
+        Some(Restored { source, path: (!path.is_empty()).then(|| path.into()), crashed })
+    }
+
+    pub fn save(&self, source: &str, path: Option<&Path>) {
+        let _ = write_atomic(&self.dir.join("draft.wgsl"), source);
+        let _ = fs::write(self.dir.join("draft.path"), path.map_or(String::new(), |p| p.display().to_string()));
+    }
+
+    pub fn finish(&self) {
+        let _ = fs::remove_file(self.dir.join("running"));
+    }
+}
+
+/// Запис через тимчасовий файл: збій посеред запису не знищить попередній вміст.
+pub fn write_atomic(path: &Path, text: &str) -> std::io::Result<()> {
+    let mut temporary = path.as_os_str().to_owned();
+    temporary.push(".tmp");
+    fs::write(&temporary, text)?;
+    fs::rename(&temporary, path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn restores_draft_and_detects_crash() {
+        let dir = std::env::temp_dir().join(format!("shader-studio-session-{}", std::process::id()));
+        let session = Session::open(dir.clone());
+        assert_eq!(session.start(), None);
+        session.save("код", Some(Path::new("a.wgsl")));
+        let restored = session.start().unwrap(); // finish() не викликали
+        assert!(restored.crashed && restored.source == "код" && restored.path == Some("a.wgsl".into()));
+        session.finish();
+        assert!(!session.start().unwrap().crashed);
+        fs::remove_dir_all(dir).unwrap();
+    }
+}

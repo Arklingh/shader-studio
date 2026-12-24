@@ -1,0 +1,22 @@
+[package]
+name = "shader-studio"
+version = "0.1.0"
+edition = "2024"
+description = "Редактор WGSL-шейдерів у реальному часі на Bevy + wgpu"
+
+[dependencies]
+bevy = { version = "0.20.1", default-features = false, features = ["std", "bevy_winit", "bevy_window", "bevy_render", "bevy_core_pipeline", "bevy_log", "multi_threaded", "x11", "wayland"] }
+bevy_egui = { version = "0.43.2", default-features = false, features = ["render", "default_fonts", "manage_clipboard"] }
+wgpu = { version = "30", default-features = false, features = ["wgsl"] }
+naga = { version = "30", features = ["wgsl-in"] }
+bytemuck = "1"
+openh264 = "0.9.10"
+mp4 = "0.14"
+png = "0.18"
+rfd = "0.18"
+pollster = "1"
+dirs = "6"
+
+# Залежності оптимізуємо навіть у dev-збірці: інакше кодування відео надто повільне.
+[profile.dev.package."*"]
+opt-level = 3
