@@ -1,5 +1,6 @@
 //! Автозбереження чернетки та захист від шейдера, який «поклав» відеодрайвер.
 
+use crate::i18n::Lang;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -39,6 +40,14 @@ impl Session {
         let _ = fs::write(self.dir.join("draft.path"), path.map_or(String::new(), |p| p.display().to_string()));
     }
 
+    pub fn language(&self) -> Option<Lang> {
+        Lang::from_code(&fs::read_to_string(self.dir.join("language")).ok()?)
+    }
+
+    pub fn save_language(&self, lang: Lang) {
+        let _ = fs::write(self.dir.join("language"), lang.code());
+    }
+
     pub fn finish(&self) {
         let _ = fs::remove_file(self.dir.join("running"));
     }
@@ -61,6 +70,9 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("shader-studio-session-{}", std::process::id()));
         let session = Session::open(dir.clone());
         assert_eq!(session.start(), None);
+        assert_eq!(session.language(), None);
+        session.save_language(Lang::Uk);
+        assert_eq!(session.language(), Some(Lang::Uk));
         session.save("код", Some(Path::new("a.wgsl")));
         let restored = session.start().unwrap(); // finish() не викликали
         assert!(restored.crashed && restored.source == "код" && restored.path == Some("a.wgsl".into()));

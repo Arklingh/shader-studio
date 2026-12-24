@@ -1,4 +1,4 @@
-// Фрактал Жюліа зі згладженим кольором.
+// Julia set with smooth coloring.
 
 struct Params {
     c: vec2f,         // @range(-1, 1) @default(-0.78, 0.14)

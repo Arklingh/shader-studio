@@ -1,4 +1,4 @@
-// Хмари з фрактального шуму (fbm) з викривленням координат.
+// Clouds made of domain-warped fractal noise (fbm).
 
 struct Params {
     coverage: f32, // @range(0, 1) @default(0.5)

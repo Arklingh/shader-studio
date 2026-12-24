@@ -1,4 +1,4 @@
-// Хвилі: рухайте слайдери праворуч або змінюйте код, результат оновиться сам.
+// Waves: move the sliders on the right or edit the code, and the result updates itself.
 
 struct Params {
     speed: f32,     // @range(0, 4) @default(1)

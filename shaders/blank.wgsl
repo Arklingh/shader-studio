@@ -1,4 +1,4 @@
-// Порожній шаблон. Додайте поле в Params, і слайдер з'явиться сам.
+// Blank template. Add a field to Params, and its slider appears by itself.
 
 struct Params {
     brightness: f32, // @range(0, 2) @default(1)

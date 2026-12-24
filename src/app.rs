@@ -1,9 +1,10 @@
 //! Bevy-застосунок: стан, інтерфейс і передавання прев'ю у світ рендера.
 
-use crate::EXAMPLES;
+use crate::{EXAMPLES, EXAMPLES_UK};
 use crate::editor::Editor;
 use crate::export::{self, Format, Progress, Quality, Settings};
 use crate::gpu::{Compiled, Compiler, FrameUniform, Gpu, TARGET_FORMAT, Uniforms};
+use crate::i18n::{self, Lang, tr};
 use crate::session::{Session, write_atomic};
 use crate::shader::{self, Diagnostic, Param, Scalar, Widget};
 use crate::theme;
@@ -183,9 +184,10 @@ fn setup(
     let texture = contexts.add_image(EguiTextureHandle::Strong(image.clone()));
 
     let session = Session::open_default();
+    i18n::set(session.language().unwrap_or_else(Lang::system));
     let restored = session.start();
     let held = restored.as_ref().is_some_and(|r| r.crashed);
-    let (source, path) = restored.map_or((EXAMPLES[0].1.to_string(), None), |r| (r.source, r.path));
+    let (source, path) = restored.map_or((i18n::example(0, i18n::current()), None), |r| (r.source, r.path));
     let saved = match &path {
         Some(p) => std::fs::read_to_string(p).unwrap_or_default(),
         None => source.clone(),
@@ -330,7 +332,7 @@ impl Studio {
 
     fn name(&self) -> String {
         let name = self.path.as_deref().and_then(Path::file_name);
-        name.map_or("Без назви".into(), |n| n.to_string_lossy().into_owned())
+        name.map_or(tr("Без назви", "Untitled").into(), |n| n.to_string_lossy().into_owned())
     }
 
     fn packed(&self) -> Vec<u8> {
@@ -358,6 +360,22 @@ impl Studio {
         self.restart();
         self.touched();
         self.compile_at = Some(Instant::now());
+    }
+
+    fn switch_language(&mut self, lang: Lang) {
+        // У недоторканому прикладі перекладаємо й коментарі.
+        let example = (0..EXAMPLES.len()).find(|i| self.path.is_none() && self.source == i18n::example(*i, i18n::current()));
+        i18n::set(lang);
+        self.session.save_language(lang);
+        if let Some(i) = example {
+            self.source = i18n::example(i, lang);
+            self.saved = self.source.clone();
+            self.editor.document += 1;
+            self.touched();
+        } else if self.error.is_some() {
+            // Текст помилки складає компілятор, тому просимо його ще раз.
+            self.compile_at = Some(Instant::now());
+        }
     }
 
     fn restart(&mut self) {
@@ -391,7 +409,7 @@ impl Studio {
             match picked {
                 Some(Picked::Open(path)) => match std::fs::read_to_string(&path) {
                     Ok(text) => self.load(text, Some(path)),
-                    Err(e) => self.notify(format!("Не вдалося відкрити файл: {e}"), true),
+                    Err(e) => self.notify(format!("{}: {e}", tr("Не вдалося відкрити файл", "Could not open the file")), true),
                 },
                 Some(Picked::Save(path)) => self.save_to(path),
                 Some(Picked::Export(path)) => self.start_export(path),
@@ -403,12 +421,12 @@ impl Studio {
         if let Some((result, progress)) = finished {
             self.export = None;
             match result {
-                Ok(()) if progress.cancelled() => self.notify("Експорт скасовано", false),
+                Ok(()) if progress.cancelled() => self.notify(tr("Експорт скасовано", "Export canceled"), false),
                 Ok(()) => {
-                    self.notify("Експорт завершено", false);
+                    self.notify(tr("Експорт завершено", "Export finished"), false);
                     self.notice.as_mut().unwrap().file = Some(progress.path.clone());
                 }
-                Err(e) => self.notify(format!("Експорт не вдався: {e}"), true),
+                Err(e) => self.notify(format!("{}: {e}", tr("Експорт не вдався", "Export failed")), true),
             }
         }
     }
@@ -451,9 +469,9 @@ impl Studio {
 
     fn perform(&mut self, action: Action) {
         match action {
-            Action::Example(i) => self.load(EXAMPLES[i].1.to_string(), None),
+            Action::Example(i) => self.load(i18n::example(i, i18n::current()), None),
             Action::Open => {
-                let dialog = rfd::AsyncFileDialog::new().set_title("Відкрити шейдер").add_filter("WGSL", &["wgsl"]);
+                let dialog = rfd::AsyncFileDialog::new().set_title(tr("Відкрити шейдер", "Open shader")).add_filter("WGSL", &["wgsl"]);
                 self.pick(dialog.pick_file(), Picked::Open);
             }
         }
@@ -468,7 +486,7 @@ impl Studio {
 
     fn save_as(&mut self) {
         let name = if self.path.is_some() { self.name() } else { "shader.wgsl".into() };
-        let dialog = rfd::AsyncFileDialog::new().set_title("Зберегти шейдер").add_filter("WGSL", &["wgsl"]);
+        let dialog = rfd::AsyncFileDialog::new().set_title(tr("Зберегти шейдер", "Save shader")).add_filter("WGSL", &["wgsl"]);
         self.pick(dialog.set_file_name(name).save_file(), Picked::Save);
     }
 
@@ -476,11 +494,11 @@ impl Studio {
         match write_atomic(&path, &self.source) {
             Ok(()) => {
                 self.saved = self.source.clone();
-                self.notify("Збережено", false);
+                self.notify(tr("Збережено", "Saved"), false);
                 self.path = Some(path);
                 self.autosave_at = Some(Instant::now());
             }
-            Err(e) => self.notify(format!("Не вдалося зберегти: {e}"), true),
+            Err(e) => self.notify(format!("{}: {e}", tr("Не вдалося зберегти", "Could not save")), true),
         }
     }
 
@@ -490,11 +508,11 @@ impl Studio {
         let dialog = rfd::AsyncFileDialog::new();
         match self.settings.format {
             Format::Mp4 => {
-                let dialog = dialog.set_title("Куди зберегти відео").add_filter("MP4", &["mp4"]);
+                let dialog = dialog.set_title(tr("Куди зберегти відео", "Save video as")).add_filter("MP4", &["mp4"]);
                 self.pick(dialog.set_file_name(format!("{stem}.mp4")).save_file(), Picked::Export);
             }
             Format::PngSequence => {
-                self.pick(dialog.set_title("Тека для кадрів PNG").pick_folder(), Picked::Export);
+                self.pick(dialog.set_title(tr("Тека для кадрів PNG", "Folder for PNG frames")).pick_folder(), Picked::Export);
             }
         }
     }

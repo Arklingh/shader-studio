@@ -1,6 +1,7 @@
 //! Офлайн-експорт: кадри рахуються за фіксованим кроком часу у фоновому потоці,
 //! тож відео плавне навіть тоді, коли прев'ю не встигає.
 
+use crate::i18n::tr;
 use crate::gpu::{Compiled, FrameUniform, Gpu, TARGET_FORMAT, Uniforms};
 use openh264::OpenH264API;
 use openh264::encoder::{
@@ -65,11 +66,11 @@ impl Settings {
     pub fn problem(&self) -> Option<&'static str> {
         let (long, short) = (self.width.max(self.height), self.width.min(self.height));
         if short < 16 {
-            Some("Мінімальний розмір сторони: 16 px")
+            Some(tr("Мінімальний розмір сторони: 16 px", "Minimum side length: 16 px"))
         } else if long > MAX_LONG_SIDE || short > MAX_SHORT_SIDE {
-            Some("Максимальний розмір: 3840×2160")
+            Some(tr("Максимальний розмір: 3840×2160", "Maximum size: 3840×2160"))
         } else if self.format == Format::Mp4 && (self.width % 2 != 0 || self.height % 2 != 0) {
-            Some("Для MP4 ширина та висота мають бути парними")
+            Some(tr("Для MP4 ширина та висота мають бути парними", "MP4 needs an even width and height"))
         } else {
             None
         }
@@ -120,7 +121,7 @@ pub fn start(job: Job) -> Arc<Progress> {
     let shared = progress.clone();
     std::thread::spawn(move || {
         let run = std::panic::AssertUnwindSafe(|| run(&job, &shared));
-        let result = std::panic::catch_unwind(run).unwrap_or_else(|_| Err("Внутрішня помилка експорту".into()));
+        let result = std::panic::catch_unwind(run).unwrap_or_else(|_| Err(tr("Внутрішня помилка експорту", "Internal export error").into()));
         *shared.result.lock().unwrap() = Some(result);
     });
     progress
@@ -190,7 +191,7 @@ fn render_frames(job: &Job, progress: &Progress, mut sink: impl FnMut(u32, &[u8]
     let uniforms = job.gpu.uniforms(job.params.len());
     let validation = pollster::block_on(validation.pop());
     if let Some(e) = pollster::block_on(memory.pop()).or(validation) {
-        return Err(format!("GPU не зміг виділити ресурси: {e}"));
+        return Err(format!("{}: {e}", tr("GPU не зміг виділити ресурси", "The GPU could not allocate resources")));
     }
 
     let view = target.create_view(&Default::default());
@@ -368,7 +369,7 @@ impl Mp4Video {
         }
         let is_sync = stream.frame_type() == FrameType::IDR;
         if sample.is_empty() {
-            return Err(format!("Кодувальник пропустив кадр {}", self.index + 1));
+            return Err(format!("{} {}", tr("Кодувальник пропустив кадр", "The encoder skipped frame"), self.index + 1));
         }
 
         if let Some(file) = self.file.take() {

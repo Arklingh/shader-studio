@@ -2,7 +2,7 @@
 name = "shader-studio"
 version = "0.1.0"
 edition = "2024"
-description = "Редактор WGSL-шейдерів у реальному часі на Bevy + wgpu"
+description = "Real-time WGSL shader editor built with Bevy and wgpu"
 
 [dependencies]
 bevy = { version = "0.20.1", default-features = false, features = ["std", "bevy_winit", "bevy_window", "bevy_render", "bevy_core_pipeline", "bevy_log", "multi_threaded", "x11", "wayland"] }

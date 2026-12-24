@@ -18,7 +18,7 @@ A real-time WGSL shader editor: write code, see the result as you type, tweak un
 |---|---|---|---|
 | ![Waves](docs/example-1.png) | ![Raymarching](docs/example-2.png) | ![Julia set](docs/example-3.png) | ![Clouds](docs/example-4.png) |
 
-The interface is currently in Ukrainian.
+The interface is available in English and Ukrainian. It follows the system language on first launch, and the **УК / EN** switch at the top changes it instantly.
 
 ## Getting started
 
@@ -77,7 +77,8 @@ struct Params {
 | `src/app/ui.rs` | window layout, dialogs, notifications |
 | `src/theme.rs` | palette, fonts, icons, widgets |
 | `src/editor.rs` | syntax highlighting, line numbers, error markers |
-| `src/session.rs` | autosave and crash detection |
+| `src/session.rs` | autosave, saved language and crash detection |
+| `src/i18n.rs` | English and Ukrainian interface |
 
 Run the tests with `cargo test --release` (a GPU is required).
 

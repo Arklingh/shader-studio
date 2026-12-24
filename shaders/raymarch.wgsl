@@ -1,4 +1,4 @@
-// Raymarching: плавне злиття сфер і тор. Затисніть мишу на прев'ю, щоб обертати камеру.
+// Raymarching: a smooth blend of spheres and a torus. Hold the mouse on the preview to orbit the camera.
 
 struct Params {
     blend: f32,      // @range(0.01, 1) @default(0.45)
@@ -57,7 +57,7 @@ fn main(@location(0) uv: vec2f) -> @location(0) vec4f {
     let right = normalize(cross(forward, vec3f(0.0, 1.0, 0.0)));
     let dir = normalize(forward * 1.6 + right * screen.x + cross(right, forward) * screen.y);
 
-    // Освітлення рахуємо в лінійному просторі, а колір зі слайдера заданий у sRGB.
+    // Lighting is computed in linear space, while slider colors are in sRGB.
     let base = pow(params.base, vec3f(2.2));
     let sky = pow(params.sky, vec3f(2.2));
     let background = mix(sky, vec3f(0.95), pow(1.0 - max(dir.y, 0.0), 6.0));

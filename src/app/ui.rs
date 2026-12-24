@@ -101,23 +101,31 @@ impl Studio {
     fn toolbar(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 2.0;
-            if action_button(ui, Icon::Grid, "Приклади", Tone::Quiet).clicked() {
+            if action_button(ui, Icon::Grid, tr("Приклади", "Examples"), Tone::Quiet).clicked() {
                 self.gallery_open = true;
             }
-            if action_button(ui, Icon::Folder, "Відкрити", Tone::Quiet).on_hover_text("Ctrl+O").clicked() {
+            if action_button(ui, Icon::Folder, tr("Відкрити", "Open"), Tone::Quiet).on_hover_text("Ctrl+O").clicked() {
                 self.attempt(Action::Open);
             }
-            let save = action_button(ui, Icon::Save, "Зберегти", Tone::Quiet);
-            if save.on_hover_text("Ctrl+S\nЗберегти як: Ctrl+Shift+S").clicked() {
+            let save = action_button(ui, Icon::Save, tr("Зберегти", "Save"), Tone::Quiet);
+            if save.on_hover_text(tr("Ctrl+S\nЗберегти як: Ctrl+Shift+S", "Ctrl+S\nSave as: Ctrl+Shift+S")).clicked() {
                 self.save();
             }
             right(ui, |ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
-                if action_button(ui, Icon::Film, "Експорт", Tone::Primary).on_hover_text("Ctrl+E").clicked() {
+                if action_button(ui, Icon::Film, tr("Експорт", "Export"), Tone::Primary).on_hover_text("Ctrl+E").clicked() {
                     self.export_open = true;
                 }
-                if icon_button(ui, Icon::Help, "Довідка", "F1").clicked() {
+                if icon_button(ui, Icon::Help, tr("Довідка", "Help"), "F1").clicked() {
                     self.help_open = !self.help_open;
+                }
+                let mut lang = i18n::current();
+                // Ширина двох сегментів: справа наліво місце треба виділити наперед.
+                ui.allocate_ui_with_layout(vec2(94.0, 30.0), Layout::left_to_right(Align::Center), |ui| {
+                    theme::segmented(ui, &mut lang, &[(Lang::Uk, "УК"), (Lang::En, "EN")]);
+                });
+                if lang != i18n::current() {
+                    self.switch_language(lang);
                 }
             });
         });
@@ -129,13 +137,13 @@ impl Studio {
         ui.spacing_mut().item_spacing.y = 0.0;
         header(ui, |ui| {
             let (color, state) = if self.held {
-                (ERROR, "Не запущено")
+                (ERROR, tr("Не запущено", "Not running"))
             } else if self.error.is_some() {
-                (ERROR, "Помилка")
+                (ERROR, tr("Помилка", "Error"))
             } else if self.shader.is_none() {
-                (MUTED, "Компіляція")
+                (MUTED, tr("Компіляція", "Compiling"))
             } else {
-                (theme::GOOD, "Працює")
+                (theme::GOOD, tr("Працює", "Running"))
             };
             right(ui, |ui| {
                 ui.scope(|ui| {
@@ -146,10 +154,10 @@ impl Studio {
                     ui.painter().circle_filled(dot.center(), 3.5, color);
                 });
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                    let path = self.path.as_ref().map_or("Ще не збережено у файл".into(), |p| p.display().to_string());
+                    let path = self.path.as_ref().map_or(tr("Ще не збережено у файл", "Not saved to a file yet").into(), |p| p.display().to_string());
                     ui.add(egui::Label::new(strong(self.name())).truncate()).on_hover_text(path);
                     if self.dirty() {
-                        ui.label(muted("змінено"));
+                        ui.label(muted(tr("змінено", "edited")));
                     }
                 });
             });
@@ -171,8 +179,8 @@ impl Studio {
             egui::ScrollArea::vertical().max_height(140.0).auto_shrink([false, true]).show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 6.0;
                 if let Some(line) = error.line {
-                    let place = strong(format!("Рядок {line}, позиція {}", error.column)).color(ERROR);
-                    if ui.link(place).on_hover_text("Перейти до помилки").clicked() {
+                    let place = strong(format!("{} {line}, {} {}", tr("Рядок", "Line"), tr("позиція", "column"), error.column)).color(ERROR);
+                    if ui.link(place).on_hover_text(tr("Перейти до помилки", "Go to the error")).clicked() {
                         self.editor.jump_to = Some(line);
                     }
                 }
@@ -204,10 +212,10 @@ impl Studio {
             let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(area.shrink(24.0)));
             ui.vertical_centered(|ui| {
                 ui.add_space((area.height() * 0.5 - 100.0).max(0.0));
-                ui.label(theme::heading("Минулий сеанс завершився аварійно"));
-                ui.label(muted("Можливо, шейдер перевантажив відеокарту. Код відновлено: перевірте цикли, перш ніж запускати."));
+                ui.label(theme::heading(tr("Минулий сеанс завершився аварійно", "The last session crashed")));
+                ui.label(muted(tr("Можливо, шейдер перевантажив відеокарту. Код відновлено: перевірте цикли, перш ніж запускати.", "The shader may have overloaded the GPU. Your code is restored: check the loops before running it.")));
                 ui.add_space(8.0);
-                if action_button(ui, Icon::Play, "Запустити шейдер", Tone::Primary).clicked() {
+                if action_button(ui, Icon::Play, tr("Запустити шейдер", "Run shader"), Tone::Primary).clicked() {
                     self.held = false;
                     self.compile_at = Some(Instant::now());
                 }
@@ -241,24 +249,24 @@ impl Studio {
     fn transport(&mut self, ui: &mut Ui) {
         let (roomy, narrow) = (ui.available_width() > 470.0, ui.available_width() < 360.0);
         ui.spacing_mut().item_spacing.x = 4.0;
-        let (icon, name) = if self.playing { (Icon::Pause, "Пауза") } else { (Icon::Play, "Грати") };
+        let (icon, name) = if self.playing { (Icon::Pause, tr("Пауза", "Pause")) } else { (Icon::Play, tr("Грати", "Play")) };
         if icon_button(ui, icon, name, "F6").clicked() {
             self.playing = !self.playing;
         }
-        if icon_button(ui, Icon::Restart, "Спочатку", "F5").clicked() {
+        if icon_button(ui, Icon::Restart, tr("Спочатку", "Restart"), "F5").clicked() {
             self.restart();
         }
         let time = egui::DragValue::new(&mut self.time)
             .range(0.0..=f64::MAX)
             .speed(0.02)
             .fixed_decimals(2)
-            .suffix(" с");
-        ui.add_sized([if narrow { 58.0 } else { 80.0 }, 28.0], time).on_hover_text("Час шейдера: тягніть, щоб перемотати");
+            .suffix(tr(" с", " s"));
+        ui.add_sized([if narrow { 58.0 } else { 80.0 }, 28.0], time).on_hover_text(tr("Час шейдера: тягніть, щоб перемотати", "Shader time: drag to scrub"));
 
         right(ui, |ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
             let (icon, name) =
-                if self.maximized { (Icon::Collapse, "Показати панелі") } else { (Icon::Expand, "Лише прев'ю") };
+                if self.maximized { (Icon::Collapse, tr("Показати панелі", "Show panels")) } else { (Icon::Expand, tr("Лише прев'ю", "Preview only")) };
             if icon_button(ui, icon, name, "F11").clicked() {
                 self.maximized = !self.maximized;
             }
@@ -271,8 +279,8 @@ impl Studio {
                     }
                 })
                 .response
-                .on_hover_text("Роздільність прев'ю: зменште для важких шейдерів");
-            let hint = "Показувати прев'ю в пропорціях експорту";
+                .on_hover_text(tr("Роздільність прев'ю: зменште для важких шейдерів", "Preview resolution: lower it for heavy shaders"));
+            let hint = tr("Показувати прев'ю в пропорціях експорту", "Show the preview in the export aspect ratio");
             let ratio = if narrow {
                 let slot = ui.painter().add(egui::Shape::Noop);
                 let button = icon_button(ui, Icon::Film, hint, "");
@@ -282,7 +290,7 @@ impl Studio {
                 }
                 button
             } else {
-                ui.selectable_label(self.export_aspect, "Як у відео").on_hover_text(hint)
+                ui.selectable_label(self.export_aspect, tr("Як у відео", "Match export")).on_hover_text(hint)
             };
             if ratio.clicked() {
                 self.export_aspect = !self.export_aspect;
@@ -300,19 +308,19 @@ impl Studio {
         ui.spacing_mut().item_spacing.y = 0.0;
         let changed = self.params.iter().any(|p| p.value != p.default);
         header(ui, |ui| {
-            ui.label(strong("Параметри"));
+            ui.label(strong(tr("Параметри", "Parameters")));
             right(ui, |ui| {
                 ui.spacing_mut().item_spacing.x = 0.0;
                 // Рядки параметрів дійсні лише для коду, з якого їх прочитано.
                 let current = self.error.is_none() && !self.compiling && self.compile_at.is_none();
                 ui.add_enabled_ui(changed && current, |ui| {
-                    if icon_button(ui, Icon::Code, "Записати значення у код", "").clicked() {
+                    if icon_button(ui, Icon::Code, tr("Записати значення у код", "Write values to the code"), "").clicked() {
                         self.source = shader::write_defaults(&self.source, &self.params);
                         self.touched();
                     }
                 });
                 ui.add_enabled_ui(changed, |ui| {
-                    if icon_button(ui, Icon::Reset, "Скинути всі", "").clicked() {
+                    if icon_button(ui, Icon::Reset, tr("Скинути всі", "Reset all"), "").clicked() {
                         self.params.iter_mut().for_each(|p| p.value = p.default);
                     }
                 });
@@ -323,12 +331,12 @@ impl Studio {
                 ui.spacing_mut().item_spacing.y = 2.0;
                 if self.params.is_empty() && !self.held {
                     ui.label(muted(if self.shader.is_some() {
-                        "Оголосіть у коді структуру uniform-змінних, і тут з'являться слайдери. Зразок є в довідці."
+                        tr("Оголосіть у коді структуру uniform-змінних, і тут з'являться слайдери. Зразок є в довідці.", "Declare a uniform struct in the code, and sliders will appear here. See Help for a sample.")
                     } else {
-                        "Слайдери з'являться, щойно шейдер скомпілюється без помилок."
+                        tr("Слайдери з'являться, щойно шейдер скомпілюється без помилок.", "Sliders will appear once the shader compiles without errors.")
                     }));
                     ui.add_space(8.0);
-                    if self.shader.is_some() && ui.button("Відкрити довідку").clicked() {
+                    if self.shader.is_some() && ui.button(tr("Відкрити довідку", "Open help")).clicked() {
                         self.help_open = true;
                     }
                 }
@@ -337,7 +345,7 @@ impl Studio {
                     ui.add_space(10.0);
                 }
                 if let Some(shader) = self.shader.as_ref().filter(|s| !s.info.unsupported.is_empty()) {
-                    ui.label(muted(format!("Без слайдера (завжди 0): {}", shader.info.unsupported.join(", "))));
+                    ui.label(muted(format!("{} {}", tr("Без слайдера (завжди 0):", "No slider (always 0):"), shader.info.unsupported.join(", "))));
                 }
             });
         });
@@ -355,9 +363,10 @@ impl Studio {
         let mut picked = None;
         let mut close = false;
         let modal = dialog(ctx, "gallery", |ui| {
-            close = dialog_title(ui, "Почати з прикладу");
+            close = dialog_title(ui, tr("Почати з прикладу", "Start from an example"));
             egui::Grid::new("examples").spacing([12.0, 12.0]).show(ui, |ui| {
-                for (i, (name, _)) in EXAMPLES.iter().enumerate() {
+                for (i, (en, _)) in EXAMPLES.iter().enumerate() {
+                    let name = tr(EXAMPLES_UK[i], en);
                     if example_card(ui, name, &self.thumbnails[i]).clicked() {
                         picked = Some(i);
                     }
@@ -383,14 +392,14 @@ impl Studio {
         let mut go = false;
         let modal = dialog(ctx, "export", |ui| {
             ui.set_width(430.0);
-            close = dialog_title(ui, "Експорт");
+            close = dialog_title(ui, tr("Експорт", "Export"));
             let s = &mut self.settings;
             egui::Grid::new("export").num_columns(2).min_col_width(96.0).spacing([16.0, 12.0]).show(ui, |ui| {
-                ui.label(muted("Формат"));
-                theme::segmented(ui, &mut s.format, &[(Format::Mp4, "Відео MP4"), (Format::PngSequence, "Кадри PNG")]);
+                ui.label(muted(tr("Формат", "Format")));
+                theme::segmented(ui, &mut s.format, &[(Format::Mp4, tr("Відео MP4", "MP4 video")), (Format::PngSequence, tr("Кадри PNG", "PNG frames"))]);
                 ui.end_row();
 
-                ui.label(muted("Пропорції"));
+                ui.label(muted(tr("Пропорції", "Aspect ratio")));
                 let short = s.width.min(s.height);
                 let mut ratio = [(16, 9), (4, 3), (1, 1), (9, 16)]
                     .into_iter()
@@ -403,7 +412,7 @@ impl Studio {
                 }
                 ui.end_row();
 
-                ui.label(muted("Роздільність"));
+                ui.label(muted(tr("Роздільність", "Resolution")));
                 let mut side = short;
                 theme::segmented(ui, &mut side, &[(720, "720p"), (1080, "1080p"), (1440, "1440p"), (2160, "4K")]);
                 if side != short {
@@ -412,7 +421,7 @@ impl Studio {
                 }
                 ui.end_row();
 
-                ui.label(muted("Точний розмір"));
+                ui.label(muted(tr("Точний розмір", "Exact size")));
                 ui.horizontal(|ui| {
                     let range = 16..=export::MAX_LONG_SIDE;
                     ui.add_sized([72.0, 28.0], egui::DragValue::new(&mut s.width).range(range.clone()));
@@ -421,34 +430,34 @@ impl Studio {
                 });
                 ui.end_row();
 
-                ui.label(muted("Кадрів за секунду"));
+                ui.label(muted(tr("Кадрів за секунду", "Frame rate")));
                 theme::segmented(ui, &mut s.fps, &[(24, "24"), (25, "25"), (30, "30"), (60, "60")]);
                 ui.end_row();
 
-                ui.label(muted("Тривалість"));
+                ui.label(muted(tr("Тривалість", "Duration")));
                 ui.horizontal(|ui| {
-                    ui.add_sized([72.0, 28.0], egui::DragValue::new(&mut s.duration).range(0.1..=600.0).speed(0.1).suffix(" с"));
+                    ui.add_sized([72.0, 28.0], egui::DragValue::new(&mut s.duration).range(0.1..=600.0).speed(0.1).suffix(tr(" с", " s")));
                     ui.add_space(8.0);
-                    ui.label(muted("починаючи з"));
-                    ui.add_sized([72.0, 28.0], egui::DragValue::new(&mut s.start).range(0.0..=100_000.0).speed(0.1).suffix(" с"));
+                    ui.label(muted(tr("починаючи з", "starting at")));
+                    ui.add_sized([72.0, 28.0], egui::DragValue::new(&mut s.start).range(0.0..=100_000.0).speed(0.1).suffix(tr(" с", " s")));
                 });
                 ui.end_row();
 
                 if s.format == Format::Mp4 {
-                    ui.label(muted("Якість"));
+                    ui.label(muted(tr("Якість", "Quality")));
                     theme::segmented(
                         ui,
                         &mut s.quality,
-                        &[(Quality::Draft, "Чернетка"), (Quality::Good, "Добра"), (Quality::Best, "Найкраща")],
+                        &[(Quality::Draft, tr("Чернетка", "Draft")), (Quality::Good, tr("Добра", "Good")), (Quality::Best, tr("Найкраща", "Best"))],
                     );
                     ui.end_row();
                 }
             });
 
             let blocked = if self.export.is_some() {
-                Some("Експорт уже триває")
+                Some(tr("Експорт уже триває", "An export is already running"))
             } else if self.shader.is_none() {
-                Some("Немає робочого шейдера")
+                Some(tr("Немає робочого шейдера", "No working shader"))
             } else {
                 s.problem()
             };
@@ -456,17 +465,18 @@ impl Studio {
             if let Some(reason) = blocked {
                 ui.colored_label(ERROR, reason);
             } else if self.error.is_some() {
-                ui.colored_label(ERROR, "У коді помилка: буде експортовано останню робочу версію");
+                ui.colored_label(ERROR, tr("У коді помилка: буде експортовано останню робочу версію", "The code has an error: the last working version will be exported"));
             }
             ui.horizontal(|ui| {
-                let mut summary = format!("Кадрів: {}", s.frames());
+                let mut summary = format!("{} {}", tr("Кадрів:", "Frames:"), s.frames());
                 if s.format == Format::Mp4 {
-                    summary += &format!(", до {:.0} МБ", (s.bitrate() as f32 * s.duration / 8e6).max(1.0));
+                    let size = (s.bitrate() as f32 * s.duration / 8e6).max(1.0);
+                    summary += &format!(", {} {size:.0} {}", tr("до", "up to"), tr("МБ", "MB"));
                 }
                 ui.label(muted(summary));
                 right(ui, |ui| {
                     ui.add_enabled_ui(blocked.is_none() && !self.picking, |ui| {
-                        go = action_button(ui, Icon::Film, "Вибрати місце й почати", Tone::Primary).clicked();
+                        go = action_button(ui, Icon::Film, tr("Вибрати місце й почати", "Choose location and start"), Tone::Primary).clicked();
                     });
                 });
             });
@@ -486,14 +496,14 @@ impl Studio {
             return;
         }
         let height = (ctx.viewport_rect().height() - 140.0).min(560.0);
-        egui::Window::new("Довідка")
+        egui::Window::new("help")
             .title_bar(false)
             .resizable(false)
             .default_pos(ctx.viewport_rect().center() - vec2(245.0, height / 2.0 + 40.0))
             .frame(Frame::window(&ctx.global_style()).inner_margin(18))
             .show(ctx, |ui| {
                 ui.set_width(490.0);
-                self.help_open = !dialog_title(ui, "Довідка");
+                self.help_open = !dialog_title(ui, tr("Довідка", "Help"));
                 egui::ScrollArea::vertical().max_height(height).min_scrolled_height(height).show(ui, |ui| {
                     let table = |ui: &mut Ui, id: &str, rows: &[(&str, &str)]| {
                         egui::Grid::new(id).num_columns(2).spacing([20.0, 4.0]).show(ui, |ui| {
@@ -504,41 +514,41 @@ impl Studio {
                             }
                         });
                     };
-                    ui.label(strong("Слайдери"));
-                    ui.label(muted("Поля структури з @binding(1) стають елементами керування. Вигляд задають коментарі:"));
+                    ui.label(strong(tr("Слайдери", "Sliders")));
+                    ui.label(muted(tr("Поля структури з @binding(1) стають елементами керування. Вигляд задають коментарі:", "Fields of the struct at @binding(1) become controls. Comments define how they look:")));
                     Frame::new().fill(theme::BACKGROUND).corner_radius(8).inner_margin(12).show(ui, |ui| {
                         ui.set_width(ui.available_width());
                         ui.label(editor::highlight(SAMPLE, egui::FontId::monospace(12.0)));
                     });
                     ui.add_space(10.0);
-                    ui.label(strong("Вбудовані змінні"));
+                    ui.label(strong(tr("Вбудовані змінні", "Built-in variables")));
                     table(
                         ui,
                         "builtins",
                         &[
-                            ("@location(0) uv", "0..1, початок знизу ліворуч"),
-                            ("frame.time", "секунди"),
-                            ("frame.delta", "тривалість кадру"),
-                            ("frame.index", "номер кадру (u32)"),
-                            ("frame.resolution", "розмір у пікселях"),
-                            ("frame.mouse", "xy: позиція 0..1, z: 1, коли натиснуто"),
+                            ("@location(0) uv", tr("0..1, початок знизу ліворуч", "0..1, origin at the bottom left")),
+                            ("frame.time", tr("секунди", "seconds")),
+                            ("frame.delta", tr("тривалість кадру", "frame duration")),
+                            ("frame.index", tr("номер кадру (u32)", "frame number (u32)")),
+                            ("frame.resolution", tr("розмір у пікселях", "size in pixels")),
+                            ("frame.mouse", tr("xy: позиція 0..1, z: 1, коли натиснуто", "xy: position 0..1, z: 1 while pressed")),
                         ],
                     );
                     ui.add_space(10.0);
-                    ui.label(strong("Клавіші"));
+                    ui.label(strong(tr("Клавіші", "Keyboard shortcuts")));
                     table(
                         ui,
                         "keys",
                         &[
-                            ("Ctrl+O / Ctrl+S", "відкрити / зберегти"),
-                            ("Ctrl+Shift+S", "зберегти як"),
-                            ("Ctrl+E", "експорт"),
-                            ("F5 / F6", "спочатку / пауза"),
-                            ("F11", "лише прев'ю"),
+                            ("Ctrl+O / Ctrl+S", tr("відкрити / зберегти", "open / save")),
+                            ("Ctrl+Shift+S", tr("зберегти як", "save as")),
+                            ("Ctrl+E", tr("експорт", "export")),
+                            ("F5 / F6", tr("спочатку / пауза", "restart / pause")),
+                            ("F11", tr("лише прев'ю", "preview only")),
                         ],
                     );
                     ui.add_space(10.0);
-                    ui.label(muted("Колір, який повертає шейдер, показується як є (sRGB), так само як у Shadertoy."));
+                    ui.label(muted(tr("Колір, який повертає шейдер, показується як є (sRGB), так само як у Shadertoy.", "The color a shader returns is displayed as is (sRGB), just like in Shadertoy.")));
                 });
             });
     }
@@ -549,13 +559,16 @@ impl Studio {
         let mut go = false;
         let modal = dialog(ctx, "confirm", |ui| {
             ui.set_width(340.0);
-            ui.label(theme::heading("Відкинути зміни?"));
-            ui.label(muted(format!("Незбережені зміни у «{}» буде втрачено.", self.name())));
+            ui.label(theme::heading(tr("Відкинути зміни?", "Discard changes?")));
+            ui.label(muted(match i18n::current() {
+                Lang::Uk => format!("Незбережені зміни у «{}» буде втрачено.", self.name()),
+                Lang::En => format!("Unsaved changes in “{}” will be lost.", self.name()),
+            }));
             ui.add_space(8.0);
             right_row(ui, |ui| {
-                let discard = egui::Button::new(strong("Відкинути").color(Color32::from_rgb(40, 10, 8))).fill(ERROR);
+                let discard = egui::Button::new(strong(tr("Відкинути", "Discard")).color(Color32::from_rgb(40, 10, 8))).fill(ERROR);
                 go = ui.add(discard).clicked();
-                close = ui.button("Скасувати").clicked();
+                close = ui.button(tr("Скасувати", "Cancel")).clicked();
             });
         });
         if close || go || modal.should_close() {
@@ -583,9 +596,9 @@ impl Studio {
                     toast(ui, |ui| {
                         let done = progress.done() as f32 / progress.total as f32;
                         ui.horizontal(|ui| {
-                            ui.label(strong(format!("Експорт  {:.0}%", done * 100.0)));
+                            ui.label(strong(format!("{}  {:.0}%", tr(tr("Експорт", "Export"), "Export"), done * 100.0)));
                             right(ui, |ui| {
-                                if icon_button(ui, Icon::Close, "Скасувати експорт", "").clicked() {
+                                if icon_button(ui, Icon::Close, tr("Скасувати експорт", "Cancel export"), "").clicked() {
                                     progress.cancel();
                                 }
                             });
@@ -594,11 +607,23 @@ impl Studio {
                         ui.add(bar.desired_width(ui.available_width()));
                         let spent = self.export_started.elapsed().as_secs_f32();
                         let left = if done > 0.02 {
-                            format!(", лишилося ~{:.0} с", (spent / done - spent).ceil())
+                            {
+                                let seconds = (spent / done - spent).ceil();
+                                match i18n::current() {
+                                    Lang::Uk => format!(", лишилося ~{seconds:.0} с"),
+                                    Lang::En => format!(", ~{seconds:.0} s left"),
+                                }
+                            }
                         } else {
                             String::new()
                         };
-                        ui.label(muted(format!("{} із {} кадрів{left}", progress.done(), progress.total)));
+                        ui.label(muted(format!(
+                            "{} {} {} {}{left}",
+                            progress.done(),
+                            tr("із", "of"),
+                            progress.total,
+                            tr("кадрів", "frames")
+                        )));
                     });
                     ui.add_space(8.0);
                 }
@@ -610,14 +635,14 @@ impl Studio {
                             let (dot, _) = ui.allocate_exact_size(vec2(8.0, 20.0), Sense::hover());
                             ui.painter().circle_filled(dot.center(), 3.5, color);
                             right(ui, |ui| {
-                                dismiss = icon_button(ui, Icon::Close, "Закрити", "").clicked();
+                                dismiss = icon_button(ui, Icon::Close, tr("Закрити", "Close"), "").clicked();
                                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                                     ui.add(egui::Label::new(&notice.text).wrap());
                                 });
                             });
                         });
                         if let Some(path) = &notice.file
-                            && ui.add(egui::Button::new("Показати в теці").fill(theme::HOVER)).on_hover_text(path.display().to_string()).clicked()
+                            && ui.add(egui::Button::new(tr("Показати в теці", "Show in folder")).fill(theme::HOVER)).on_hover_text(path.display().to_string()).clicked()
                         {
                             reveal(path);
                         }
@@ -667,7 +692,7 @@ fn dialog_title(ui: &mut Ui, title: &str) -> bool {
     let mut close = false;
     ui.horizontal(|ui| {
         ui.label(theme::heading(title));
-        right(ui, |ui| close = icon_button(ui, Icon::Close, "Закрити", "Esc").clicked());
+        right(ui, |ui| close = icon_button(ui, Icon::Close, tr("Закрити", "Close"), "Esc").clicked());
     });
     ui.add_space(6.0);
     close
@@ -752,7 +777,7 @@ fn param_row(ui: &mut Ui, param: &mut Param) {
                 Widget::Slider { min, max, step } if param.size == 1 => number(ui, param, 0, min, max, step),
                 Widget::Slider { .. } => {}
             }
-            if changed && icon_button(ui, Icon::Reset, "Повернути початкове значення", "").clicked() {
+            if changed && icon_button(ui, Icon::Reset, tr("Повернути початкове значення", "Restore the default value"), "").clicked() {
                 param.value = param.default;
             }
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {

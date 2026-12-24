@@ -1,5 +1,6 @@
 //! Аналіз WGSL: перевірка через naga, рефлексія uniform-структури та анотації слайдерів.
 
+use crate::i18n::tr;
 use naga::{AddressSpace, ScalarKind, ShaderStage, TypeInner};
 
 /// Додається ПІСЛЯ коду користувача, щоб номери рядків у помилках збігалися з редактором
@@ -130,7 +131,7 @@ pub fn analyze(source: &str) -> Result<Analyzed, Diagnostic> {
         .iter()
         .find(|e| e.stage == ShaderStage::Fragment)
         .map(|e| e.name.clone())
-        .ok_or_else(|| Diagnostic::general("Немає точки входу: додайте функцію з атрибутом @fragment"))?;
+        .ok_or_else(|| Diagnostic::general(tr("Немає точки входу: додайте функцію з атрибутом @fragment", "No entry point: add a function with the @fragment attribute")))?;
 
     let mut params = Vec::new();
     let mut unsupported = Vec::new();
@@ -145,18 +146,23 @@ pub fn analyze(source: &str) -> Result<Analyzed, Diagnostic> {
             return Err(locate(
                 Some(loc),
                 format!(
-                    "Ресурс @group({}) @binding({}) не підтримується. Доступний лише \
-                     @group(0) @binding(1) var<uniform>; @binding(0) зайнятий вбудованим frame",
-                    binding.group, binding.binding
+                    "{} @group({}) @binding({}). {}",
+                    tr("Не підтримується ресурс", "Unsupported resource"),
+                    binding.group,
+                    binding.binding,
+                    tr(
+                        "Доступний лише @group(0) @binding(1) var<uniform>; @binding(0) зайнятий вбудованим frame",
+                        "Only @group(0) @binding(1) var<uniform> is available; @binding(0) is taken by the built-in frame"
+                    )
                 ),
             ));
         }
         let ty = &module.types[var.ty];
         let TypeInner::Struct { members, span } = &ty.inner else {
-            return Err(locate(Some(loc), "Uniform-параметри мають бути структурою".into()));
+            return Err(locate(Some(loc), tr("Uniform-параметри мають бути структурою", "Uniform parameters must be a struct").into()));
         };
         if !params.is_empty() || params_size != 0 {
-            return Err(locate(Some(loc), "Дозволено лише одну структуру параметрів".into()));
+            return Err(locate(Some(loc), tr("Дозволено лише одну структуру параметрів", "Only one parameter struct is allowed").into()));
         }
         params_size = *span as usize;
         let fields = scan_fields(source, ty.name.as_deref().unwrap_or(""));
